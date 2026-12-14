@@ -41,24 +41,24 @@
 
         <article class="panel">
           <h3>每月篇數</h3>
-          <div id="month-bars" class="month-bars" aria-label="2026 年每月文章數"></div>
-          <p class="panel-note">12 月僅收錄至 12 月 13 日。</p>
+          <div id="month-bars" aria-label="每月文章數"></div>
+          <p class="panel-note" id="month-note"></p>
         </article>
 
         <article class="panel">
           <h3>常談主題</h3>
           <div id="top-themes" class="theme-list"></div>
           <h3 class="panel-subheading">常引書卷</h3>
-          <p class="books">創世記 · 使徒行傳 · 希伯來書 · 約伯記 · 雅各書</p>
-          <p class="panel-note">約半數文章帶有明確經文出處；書卷統計為約略值。</p>
+          <p class="books" id="top-books"></p>
+          <p class="panel-note" id="books-note"></p>
         </article>
 
         <article class="panel highlight">
           <h3>最多留言的一篇</h3>
-          <p class="highlight-date">2026 年 7 月 28 日 · 560 則留言</p>
-          <p class="highlight-title">〈我在教會受到委屈〉</p>
-          <p>詩班計畫遭反對、在教會感受冷淡之後，學習不把盼望建立在人身上；即使沒有答案，仍省察自己，繼續愛主與教會。</p>
-          <a href="https://facebook.com/100007286821719/posts/pfbid02EXaVFbBcnn3gMnxRhe5s5o4J2ex2txJgrYtZ7XrUhuKVD85FrUTXtuKXus4mEnPpl/" target="_blank" rel="noopener noreferrer">在 Facebook 閱讀原文 ↗</a>
+          <p class="highlight-date" id="highlight-date"></p>
+          <p class="highlight-title" id="highlight-title"></p>
+          <p id="highlight-summary"></p>
+          <a id="highlight-link" href="https://www.facebook.com/linyuchih0524" target="_blank" rel="noopener noreferrer">在 Facebook 閱讀原文 ↗</a>
         </article>
       </div>
     </section>
@@ -66,7 +66,7 @@
     <section class="browser" aria-labelledby="browser-title">
       <div class="section-heading">
         <h2 id="browser-title">尋找文章</h2>
-        <p>依關鍵字、分類、月份或主題篩選；點標籤與經文出處也可以快速搜尋。</p>
+        <p>依關鍵字、年份、月份、分類、聖經書卷或主題篩選；點卡片上的經文出處會依該書卷篩選，點標籤則快速搜尋。</p>
       </div>
 
       <div class="controls">
@@ -74,9 +74,19 @@
         <input id="search" type="search" placeholder="例如：大衛、謙卑、創世記、教會受傷……" autocomplete="off">
 
         <div class="control-row">
+          <label>年份
+            <select id="year-filter">
+              <option value="">全部年份</option>
+            </select>
+          </label>
           <label>月份
             <select id="month-filter">
               <option value="">全部月份</option>
+            </select>
+          </label>
+          <label>聖經書卷
+            <select id="book-filter">
+              <option value="">全部書卷</option>
             </select>
           </label>
           <label>排序

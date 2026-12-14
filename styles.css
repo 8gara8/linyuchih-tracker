@@ -84,9 +84,11 @@ section + section { margin-top: 64px; }
 .bar-fill { height: 100%; min-width: 4px; background: linear-gradient(90deg, var(--accent-2), var(--gold)); border-radius: inherit; }
 .bar-count { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 
-.month-bars {
+.month-year + .month-year { margin-top: 18px; }
+.month-year-label { margin: 0 0 4px; font-weight: 800; color: var(--accent-2); }
+.month-bars-row {
   display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px;
-  align-items: end; min-height: 168px; padding-top: 8px;
+  align-items: end; min-height: 148px; padding-top: 8px;
 }
 .month-item { display: grid; justify-items: center; gap: 6px; font-size: .78rem; color: var(--muted); }
 .month-column {
@@ -180,7 +182,7 @@ footer p { margin: 6px 0; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .insight-grid, .posts { grid-template-columns: 1fr; }
   .bar-row { grid-template-columns: 8.2em 1fr 2.6em; }
-  .month-bars { gap: 4px; }
+  .month-bars-row { gap: 4px; }
   .month-item { font-size: .68rem; }
   .controls, .panel, .post-card { padding: 20px; }
 }
