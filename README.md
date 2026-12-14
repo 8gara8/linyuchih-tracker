@@ -2,7 +2,7 @@
 
 Dependency-free static site indexing 林煜智's 2026 Facebook writing on Christianity, the Bible, and church. Summaries and links only — no full post text, no author photos, no donation links.
 
-This is an unofficial, volunteer reader-made index and does not represent the author. Whether to publish any support/donation channel is the author's decision. If the author or a rights holder considers this site inappropriate, contact the maintainer via https://www.facebook.com/investmentgeek and it will be revised or taken down promptly.
+This is an unofficial, volunteer index made by Evangent and does not represent the author. Whether to publish any support/donation channel is the author's decision. If the author or a rights holder considers this site inappropriate, contact Evangent via https://www.facebook.com/profile.php?id=61577521651629 and it will be revised or taken down promptly.
 
 ## Structure
 
