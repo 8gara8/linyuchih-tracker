@@ -1,7 +1,6 @@
 "use strict";
 
 const PAGE_SIZE = 60;
-const TOP_THEMES = ["信心", "恩典", "順服", "大衛", "禱告", "謙卑", "悔改"];
 // Add a future year by dropping data/posts-YYYY.json in and adding it here.
 const DATA_FILES = ["data/posts-2025.json", "data/posts-2026.json"];
 
@@ -45,54 +44,41 @@ function postBooks(post) {
   return [...new Set((post.scripture_refs || []).map(normalizeRef).filter(Boolean))];
 }
 
-const state = {
-  posts: [],
-  query: "",
-  category: "",
-  theme: "",
-  year: "",
-  month: "",
-  book: "",
-  sort: "newest",
-  visible: PAGE_SIZE,
+const $ = (selector) => document.querySelector(selector);
+const archive = $("#archive");
+const insights = $("#insights");
+const search = $("#search");
+const dateFilter = $("#date-filter");
+const bookFilter = $("#book-filter");
+const sort = $("#sort");
+const results = $("#posts");
+const resultBar = $(".result-bar");
+const empty = $("#empty");
+const more = $("#load-more");
+const filters = $("#filters");
+const defaults = { view: "index", query: "", category: "", theme: "", date: "", book: "", sort: "newest" };
+const state = { ...defaults, posts: [], visible: PAGE_SIZE };
+const searchIndex = new Map();
+let controlScope;
+const colors = {
+  "經文查考與解經": "sage",
+  "教會生活與反思": "ochre",
+  "福音、恩典與救恩": "blue",
+  "品格、謙卑與成聖": "mauve",
+  "苦難、安慰與盼望": "rose",
+  "家庭、關係與日常": "terracotta",
+  "個人見證與生命故事": "teal",
+  "禱告與靈修": "indigo",
+  "節期與其他": "olive",
 };
 
-const els = {
-  total: document.querySelector("#stat-total"),
-  range: document.querySelector("#stat-range"),
-  categories: document.querySelector("#stat-categories"),
-  perDay: document.querySelector("#stat-per-day"),
-  categoryBars: document.querySelector("#category-bars"),
-  monthBars: document.querySelector("#month-bars"),
-  monthNote: document.querySelector("#month-note"),
-  topThemes: document.querySelector("#top-themes"),
-  topBooks: document.querySelector("#top-books"),
-  booksNote: document.querySelector("#books-note"),
-  highlightDate: document.querySelector("#highlight-date"),
-  highlightTitle: document.querySelector("#highlight-title"),
-  highlightSummary: document.querySelector("#highlight-summary"),
-  highlightLink: document.querySelector("#highlight-link"),
-  search: document.querySelector("#search"),
-  year: document.querySelector("#year-filter"),
-  month: document.querySelector("#month-filter"),
-  book: document.querySelector("#book-filter"),
-  sort: document.querySelector("#sort"),
-  clear: document.querySelector("#clear"),
-  categoryChips: document.querySelector("#category-chips"),
-  themeChips: document.querySelector("#theme-chips"),
-  resultCount: document.querySelector("#result-count"),
-  posts: document.querySelector("#posts"),
-  empty: document.querySelector("#empty"),
-  loadMore: document.querySelector("#load-more"),
-};
+function icon(name) {
+  return `<svg class="icon" aria-hidden="true"><use href="assets/icons.svg#${name}"/></svg>`;
+}
 
 function escapeHtml(value) {
-  return String(value ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
+  return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#039;");
 }
 
 function countBy(items, keyFn) {
@@ -109,316 +95,430 @@ function formatDate(date) {
   return `${year} 年 ${month} 月 ${day} 日`;
 }
 
-function searchableText(post) {
-  return [
-    post.title,
-    post.summary_zh,
-    post.category,
-    ...(post.tags || []),
-    ...(post.scripture_refs || []),
-    ...postBooks(post),
-  ].join(" ").toLocaleLowerCase("zh-Hant");
+function normalize(text) {
+  return text.normalize("NFKC").toLocaleLowerCase("zh-Hant").replace(/\s+/g, "");
+}
+
+function indexPosts() {
+  for (const post of state.posts) {
+    const books = postBooks(post);
+    const fields = [post.title, post.summary_zh, post.category, ...(post.tags || []),
+      ...(post.scripture_refs || []), ...books];
+    searchIndex.set(post, { books, text: fields.map(field => normalize(field || "")).join("\n") });
+  }
+}
+
+function collection() {
+  return state.view === "saved" ? state.posts.filter(post => saved.has(post.url)) : state.posts;
 }
 
 function filteredPosts() {
-  const query = state.query.trim().toLocaleLowerCase("zh-Hant");
-  const result = state.posts.filter((post) => {
+  const query = normalize(state.query);
+  const posts = collection().filter(post => {
     if (state.category && post.category !== state.category) return false;
-    if (state.year && !post.date.startsWith(state.year)) return false;
-    if (state.month && !post.date.startsWith(state.month)) return false;
-    if (state.book && !postBooks(post).includes(state.book)) return false;
-    if (state.theme && !(post.tags || []).includes(state.theme)) return false;
-    if (query && !searchableText(post).includes(query)) return false;
-    return true;
+    if (state.date && !post.date.startsWith(state.date)) return false;
+    if (state.theme && !post.tags?.includes(state.theme)) return false;
+    const { books, text } = searchIndex.get(post);
+    return (!state.book || books.includes(state.book)) && (!query || text.includes(query));
   });
-
-  result.sort((a, b) => {
+  return posts.sort((a, b) => {
     if (state.sort === "oldest") return a.date.localeCompare(b.date);
     if (state.sort === "comments") return (b.comments || 0) - (a.comments || 0) || b.date.localeCompare(a.date);
     return b.date.localeCompare(a.date);
   });
-  return result;
-}
-
-function setPressed(container, activeValue) {
-  container.querySelectorAll("button[data-value]").forEach((button) => {
-    button.setAttribute("aria-pressed", String(button.dataset.value === activeValue));
-  });
-}
-
-function resetVisibleAndRender() {
-  state.visible = PAGE_SIZE;
-  renderPosts();
-}
-
-function bookCounts() {
-  const counts = new Map();
-  for (const post of state.posts) {
-    for (const book of postBooks(post)) counts.set(book, (counts.get(book) || 0) + 1);
-  }
-  return counts;
 }
 
 function renderStats() {
-  const dates = state.posts.map((post) => post.date).sort();
-  const categories = new Set(state.posts.map((post) => post.category));
-  const start = new Date(`${dates[0]}T00:00:00+08:00`);
-  const end = new Date(`${dates.at(-1)}T00:00:00+08:00`);
-  const days = Math.round((end - start) / 86400000) + 1;
-
-  els.total.textContent = `${state.posts.length} 篇`;
-  els.range.textContent = `${dates[0].replaceAll("-", "/")}–${dates.at(-1).replaceAll("-", "/")}`;
-  els.categories.textContent = `${categories.size} 類`;
-  els.perDay.textContent = `約 ${(state.posts.length / days).toFixed(1)} 篇／日`;
-}
-
-function renderInsights() {
-  const categoryCounts = [...countBy(state.posts, (post) => post.category).entries()]
-    .sort((a, b) => b[1] - a[1]);
-  const maxCategory = Math.max(...categoryCounts.map(([, count]) => count));
-  els.categoryBars.innerHTML = categoryCounts.map(([category, count]) => `
-    <div class="bar-row">
-      <span>${escapeHtml(category)}</span>
-      <span class="bar-track" aria-hidden="true"><span class="bar-fill" style="display:block;width:${(count / maxCategory) * 100}%"></span></span>
-      <span class="bar-count">${count}</span>
-    </div>`).join("");
-
-  const years = [...new Set(state.posts.map((post) => post.date.slice(0, 4)))].sort();
-  const monthCounts = countBy(state.posts, (post) => post.date.slice(0, 7));
-  const maxMonth = Math.max(...monthCounts.values());
-  els.monthBars.innerHTML = years.map((year) => `
-    <div class="month-year">
-      <p class="month-year-label">${year} 年</p>
-      <div class="month-bars-row">
-        ${Array.from({ length: 12 }, (_, index) => {
-          const month = String(index + 1).padStart(2, "0");
-          const count = monthCounts.get(`${year}-${month}`) || 0;
-          const height = Math.max(6, Math.round((count / maxMonth) * 96));
-          return `<div class="month-item" title="${year} 年 ${index + 1} 月：${count} 篇">
-            <span class="month-value">${count || ""}</span>
-            <span class="month-column" style="height:${height}px" aria-hidden="true"></span>
-            <span>${index + 1}月</span>
-          </div>`;
-        }).join("")}
-      </div>
-    </div>`).join("");
-  const dates = state.posts.map((post) => post.date).sort();
-  els.monthNote.textContent = `收錄範圍 ${formatDate(dates[0])} 至 ${formatDate(dates.at(-1))}；搜尋式蒐集，少數月份可能有遺漏。`;
-
-  const tagCounts = new Map();
-  for (const post of state.posts) {
-    for (const tag of post.tags || []) tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
-  }
-  const topThemes = [...tagCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-  els.topThemes.innerHTML = topThemes
-    .map(([theme, count]) => `<span>${escapeHtml(theme)} ${count}</span>`)
-    .join("");
-
-  const counts = bookCounts();
-  const topBooks = [...counts.entries()]
-    .filter(([book]) => !SCRIPTURE_GROUPS.includes(book))
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 6);
-  els.topBooks.textContent = topBooks.map(([book, count]) => `${book} ${count}`).join(" · ");
-  const withBook = state.posts.filter((post) => postBooks(post).some((b) => !SCRIPTURE_GROUPS.includes(b))).length;
-  els.booksNote.textContent = `${withBook} 篇（${Math.round((withBook / state.posts.length) * 100)}%）帶有可辨識的書卷出處；可用下方「聖經書卷」篩選。`;
-
-  const highlight = [...state.posts].sort((a, b) => (b.comments || 0) - (a.comments || 0))[0];
-  if (highlight) {
-    els.highlightDate.textContent = `${formatDate(highlight.date)} · ${Number(highlight.comments || 0).toLocaleString("zh-Hant")} 則留言`;
-    els.highlightTitle.textContent = `〈${highlight.title}〉`;
-    els.highlightSummary.textContent = highlight.summary_zh;
-    els.highlightLink.href = highlight.url;
-  }
-}
-
-function renderMonthOptions() {
-  const months = [...new Set(state.posts.map((post) => post.date.slice(0, 7)))]
-    .filter((month) => !state.year || month.startsWith(state.year))
-    .sort();
-  if (state.month && !months.includes(state.month)) state.month = "";
-  els.month.innerHTML = `<option value="">全部月份</option>` + months.map((month) => {
-    const count = state.posts.filter((post) => post.date.startsWith(month)).length;
-    return `<option value="${month}"${month === state.month ? " selected" : ""}>${month.slice(0, 4)} 年 ${Number(month.slice(5))} 月（${count} 篇）</option>`;
-  }).join("");
-  els.month.value = state.month;
+  const categories = countBy(state.posts, post => post.category);
+  const first = state.posts[0]?.date;
+  const last = state.posts.at(-1)?.date;
+  $("#stat-total").textContent = `${state.posts.length} 篇文章`;
+  $("#stat-categories").textContent = `${categories.size} 個分類`;
+  $("#stat-range").textContent = first ? `${first} – ${last}`.replaceAll("-", ".") : "—";
 }
 
 function renderControls() {
-  const categoryCounts = [...countBy(state.posts, (post) => post.category).entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "zh-Hant"));
-  els.categoryChips.innerHTML = [
-    `<button class="chip" type="button" data-value="" aria-pressed="true">全部<small>${state.posts.length}</small></button>`,
-    ...categoryCounts.map(([category, count]) =>
-      `<button class="chip" type="button" data-value="${escapeHtml(category)}" aria-pressed="false">${escapeHtml(category)}<small>${count}</small></button>`),
-  ].join("");
+  const posts = collection();
+  const categories = countBy(posts, post => post.category);
+  const themes = countBy(posts.flatMap(post => post.tags), tag => tag);
+  controlScope = state.view;
+  dateFilter.length = bookFilter.length = 1;
+  $("#theme-chips").previousElementSibling.hidden = !themes.size;
+  const byCount = (a, b) => b[1] - a[1];
+  $("#category-chips").innerHTML = [["", posts.length], ...[...categories].sort(byCount)]
+    .map(([name, count]) => `<button type="button" data-category="${escapeHtml(name)}" class="${colors[name] || "sage"}">
+      ${name ? '<span class="dot"></span>' : icon("grid")}${escapeHtml(name || (state.view === "saved" ? "全部收藏" : "全部文章"))}<small>${count}</small>
+    </button>`).join("");
+  $("#theme-chips").innerHTML = [...themes].sort(byCount).slice(0, 10)
+    .map(([name, count]) => `<button type="button" data-theme="${escapeHtml(name)}" title="${count} 篇"># ${escapeHtml(name)}</button>`).join("");
 
-  const tagCounts = new Map();
-  for (const post of state.posts) {
-    for (const tag of post.tags || []) tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+  const years = countBy(posts, post => post.date.slice(0, 4));
+  const months = countBy(posts, post => post.date.slice(0, 7));
+  const books = bookCounts(posts);
+  function group(select, label, values, counts) {
+    const element = document.createElement("optgroup");
+    element.label = label;
+    for (const value of values) {
+      if (!counts.has(value)) continue;
+      const name = select === dateFilter ? dateLabel(value) : value;
+      element.append(new Option(`${name}（${counts.get(value)} 篇）`, value));
+    }
+    if (element.childElementCount) select.append(element);
   }
-  els.themeChips.innerHTML = TOP_THEMES.map((theme) =>
-    `<button class="chip" type="button" data-value="${escapeHtml(theme)}" aria-pressed="false">${escapeHtml(theme)}<small>${tagCounts.get(theme) || 0}</small></button>`)
-    .join("");
+  for (const year of [...years.keys()].reverse()) {
+    const dates = [...months.keys()].filter(date => date.startsWith(year)).reverse();
+    group(dateFilter, year + " 年", [year, ...dates], new Map([...years, ...months]));
+  }
+  group(bookFilter, "舊約", OLD_TESTAMENT, books);
+  group(bookFilter, "新約", NEW_TESTAMENT, books);
+  group(bookFilter, "書卷群組／主題", SCRIPTURE_GROUPS, books);
+}
 
-  const years = [...new Set(state.posts.map((post) => post.date.slice(0, 4)))].sort();
-  els.year.innerHTML = `<option value="">全部年份（${state.posts.length} 篇）</option>` + years.map((year) => {
-    const count = state.posts.filter((post) => post.date.startsWith(year)).length;
-    return `<option value="${year}">${year} 年（${count} 篇）</option>`;
-  }).join("");
+function dateLabel(date) {
+  if (!date) return "全部時間";
+  const [year, month] = date.split("-");
+  return month ? `${year} 年 ${Number(month)} 月` : `${year} 年`;
+}
 
-  const counts = bookCounts();
-  const group = (label, books) => {
-    const present = books.filter((book) => counts.has(book));
-    if (!present.length) return "";
-    return `<optgroup label="${label}">` + present.map((book) =>
-      `<option value="${escapeHtml(book)}">${escapeHtml(book)}（${counts.get(book)} 篇）</option>`).join("") + `</optgroup>`;
-  };
-  els.book.innerHTML = `<option value="">全部書卷</option>`
-    + group("舊約", OLD_TESTAMENT)
-    + group("新約", NEW_TESTAMENT)
-    + group("書卷群組／主題", SCRIPTURE_GROUPS);
-
-  renderMonthOptions();
+function syncControls() {
+  for (const key of ["category", "theme"]) {
+    document.querySelectorAll(`#topics [data-${key}]`).forEach(button => {
+      button.setAttribute("aria-pressed", button.dataset[key] === state[key]);
+    });
+  }
+  if (search.value !== state.query) search.value = state.query;
+  for (const [select, value, label] of [
+    [dateFilter, state.date, dateLabel(state.date)],
+    [bookFilter, state.book, state.book || "全部書卷"],
+    [sort, state.sort, null],
+  ]) {
+    select.value = value;
+    select.parentNode.querySelector("span").textContent = label || select.selectedOptions[0].textContent;
+  }
+  const active = Object.keys(defaults).filter(key => !["sort", "view"].includes(key) && state[key]);
+  const chips = $("#active-filters");
+  chips.hidden = !active.length;
+  const labels = { date: dateLabel(state.date), query: `搜尋「${state.query}」`, theme: "#" + state.theme };
+  chips.innerHTML = active.map(key => {
+    const label = escapeHtml(labels[key] || state[key]);
+    return `<button data-remove="${key}" aria-label="移除${label}"><span>${label}</span>${icon("close")}</button>`;
+  }).join("") + '<button data-remove="all">清除篩選</button>';
 }
 
 function postCard(post) {
-  const tags = (post.tags || []).map((tag) =>
-    `<button class="tag tag-button" type="button" data-search="${escapeHtml(tag)}" title="搜尋「${escapeHtml(tag)}」">#${escapeHtml(tag)}</button>`).join("");
-  const scriptures = (post.scripture_refs || []).map((ref) => {
+  const url = escapeHtml(post.url);
+  const title = escapeHtml(post.title);
+  const tags = (post.tags || []).map(tag =>
+    `<button data-theme="${escapeHtml(tag)}">#${escapeHtml(tag)}</button>`).join("");
+  const refs = (post.scripture_refs || []).map(ref => {
     const book = normalizeRef(ref);
-    return book
-      ? `<button class="scripture scripture-button" type="button" data-book="${escapeHtml(book)}" title="篩選「${escapeHtml(book)}」">${escapeHtml(ref)}</button>`
-      : `<button class="scripture scripture-button" type="button" data-search="${escapeHtml(ref)}" title="搜尋「${escapeHtml(ref)}」">${escapeHtml(ref)}</button>`;
+    return `<button data-${book ? "book" : "query"}="${escapeHtml(book || ref)}"
+      title="${book ? "篩選書卷" : "搜尋"}「${escapeHtml(book || ref)}」">${escapeHtml(ref)}</button>`;
   }).join("");
-
-  return `<article class="post-card">
-    <div class="post-meta">
-      <time datetime="${escapeHtml(post.date)}">${formatDate(post.date)}</time>
-      <span class="category-badge">${escapeHtml(post.category)}</span>
+  return `<article class="post-card ${colors[post.category] || "sage"}">
+    <div class="meta">
+      <button class="badge" data-category="${escapeHtml(post.category)}">${escapeHtml(post.category)}</button>
+      <time datetime="${post.date}">${post.date.replaceAll("-", ".")}</time>
+      <button class="bookmark" data-save="${url}" aria-pressed="${saved.has(post.url)}" aria-label="收藏〈${title}〉" title="${saved.has(post.url) ? "取消收藏" : "加入收藏"}">${icon("bookmark")}</button>
     </div>
-    <h3 class="post-title">${escapeHtml(post.title)}</h3>
-    <p class="post-summary">${escapeHtml(post.summary_zh)}</p>
-    ${(tags || scriptures) ? `<div class="post-details">${scriptures}${tags}</div>` : ""}
+    <h3><a href="${url}" target="_blank" rel="noopener noreferrer">${title}</a></h3>
+    <p class="summary">${escapeHtml(post.summary_zh)}</p>
+    ${refs ? `<div class="refs">${icon("book")}<div>${refs}</div></div>` : ""}
+    ${tags ? `<div class="tags">${tags}</div>` : ""}
     <div class="post-footer">
-      <span class="comments">💬 ${Number(post.comments || 0).toLocaleString("zh-Hant")} 則留言</span>
-      <a class="read-link" href="${escapeHtml(post.url)}" target="_blank" rel="noopener noreferrer">閱讀原文 ↗</a>
+      <span>${icon("message")}${Number(post.comments || 0).toLocaleString("zh-Hant")} 則留言</span>
+      <a href="${url}" target="_blank" rel="noopener noreferrer" aria-label="閱讀〈${title}〉原文（Facebook）">閱讀原文${icon("arrow")}</a>
     </div>
   </article>`;
 }
 
-function renderPosts() {
+function renderPosts(append = false) {
   const posts = filteredPosts();
-  const visiblePosts = posts.slice(0, state.visible);
-  els.posts.innerHTML = visiblePosts.map(postCard).join("");
-  els.empty.hidden = posts.length !== 0;
-  els.loadMore.hidden = state.visible >= posts.length;
-  els.loadMore.textContent = `載入更多（尚有 ${Math.max(0, posts.length - state.visible)} 篇）`;
-  els.resultCount.textContent = posts.length === state.posts.length
-    ? `共 ${posts.length} 篇，目前顯示 ${visiblePosts.length} 篇。`
-    : `找到 ${posts.length} 篇，目前顯示 ${visiblePosts.length} 篇。`;
-}
-
-function clearFilters() {
-  state.query = "";
-  state.category = "";
-  state.theme = "";
-  state.year = "";
-  state.month = "";
-  state.book = "";
-  state.sort = "newest";
-  els.search.value = "";
-  els.year.value = "";
-  els.book.value = "";
-  els.sort.value = "newest";
-  renderMonthOptions();
-  setPressed(els.categoryChips, "");
-  setPressed(els.themeChips, "");
-  resetVisibleAndRender();
-}
-
-els.search.addEventListener("input", (event) => {
-  state.query = event.target.value;
-  resetVisibleAndRender();
-});
-els.year.addEventListener("change", (event) => {
-  state.year = event.target.value;
-  renderMonthOptions();
-  resetVisibleAndRender();
-});
-els.month.addEventListener("change", (event) => {
-  state.month = event.target.value;
-  resetVisibleAndRender();
-});
-els.book.addEventListener("change", (event) => {
-  state.book = event.target.value;
-  resetVisibleAndRender();
-});
-els.sort.addEventListener("change", (event) => {
-  state.sort = event.target.value;
-  resetVisibleAndRender();
-});
-els.clear.addEventListener("click", clearFilters);
-els.loadMore.addEventListener("click", () => {
-  state.visible += PAGE_SIZE;
-  renderPosts();
-});
-els.categoryChips.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-value]");
-  if (!button) return;
-  state.category = button.dataset.value;
-  setPressed(els.categoryChips, state.category);
-  resetVisibleAndRender();
-});
-els.themeChips.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-value]");
-  if (!button) return;
-  state.theme = state.theme === button.dataset.value ? "" : button.dataset.value;
-  setPressed(els.themeChips, state.theme);
-  resetVisibleAndRender();
-});
-els.posts.addEventListener("click", (event) => {
-  const bookButton = event.target.closest("button[data-book]");
-  if (bookButton) {
-    state.book = bookButton.dataset.book;
-    els.book.value = state.book;
-    resetVisibleAndRender();
-    document.querySelector("#browser-title").scrollIntoView({ behavior: "smooth", block: "start" });
-    return;
+  const start = append ? results.childElementCount : 0;
+  if (!append) results.replaceChildren();
+  results.insertAdjacentHTML("beforeend", posts.slice(start, state.visible).map(postCard).join(""));
+  more.hidden = state.visible >= posts.length;
+  more.textContent = `載入更多（尚有 ${Math.max(0, posts.length - state.visible)} 篇）`;
+  $("#result-count").textContent = `${posts.length} 篇`;
+  $("#apply").textContent = `查看 ${posts.length} 篇文章`;
+  const favorites = state.view === "saved";
+  $("#browser-title").textContent = favorites ? "我的收藏" : $("#active-filters").hidden ? "全部文章" : "篩選結果";
+  $("#saved-note").hidden = !favorites;
+  empty.hidden = !!posts.length;
+  if (!posts.length) {
+    const noSaved = favorites && !state.posts.some(post => saved.has(post.url));
+    empty.querySelector("h3").textContent = noSaved ? "尚未收藏文章" : "找不到符合條件的文章";
+    empty.querySelector("p").textContent = noSaved ? "點選文章上的書籤圖示，就能在這裡找到它。" : "請試試其他關鍵字，或放寬篩選條件。";
+    empty.querySelector("button").textContent = noSaved ? "瀏覽全部文章" : "清除篩選";
+    empty.querySelector("button").onclick = () => {
+      update(noSaved ? defaults : { ...defaults, view: state.view });
+      search.focus();
+    };
   }
-  const button = event.target.closest("button[data-search]");
-  if (!button) return;
-  state.query = button.dataset.search;
-  els.search.value = state.query;
-  resetVisibleAndRender();
-  document.querySelector("#browser-title").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (append) results.children[start]?.querySelector("h3 a").focus();
+}
+
+// Navigation and filters are addressable, while saved URLs stay on this device.
+function render() {
+  const statsView = state.view === "insights";
+  archive.hidden = statsView;
+  insights.hidden = !statsView;
+  for (const link of document.querySelectorAll("[data-view]")) {
+    if (state.view === link.dataset.view) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (!statsView) {
+    if (controlScope !== state.view) renderControls();
+    syncControls();
+    renderPosts();
+  }
+}
+
+function update(changes, replace = false) {
+  Object.assign(state, changes, { visible: PAGE_SIZE });
+  const url = new URL(location.href);
+  url.hash = "";
+  for (const key of Object.keys(defaults)) {
+    if (state[key] === defaults[key]) url.searchParams.delete(key);
+    else url.searchParams.set(key, state[key]);
+  }
+  if (replace || url.href === location.href) history.replaceState(null, "", url);
+  else history.pushState(null, "", url);
+  render();
+}
+
+function restore() {
+  const params = new URLSearchParams(location.search);
+  Object.assign(state, defaults, {
+    query: params.get("query") || "",
+    visible: history.state?.visible || PAGE_SIZE,
+  });
+  if (["saved", "insights"].includes(params.get("view"))) state.view = params.get("view");
+  if (controlScope !== state.view) renderControls();
+  const posts = collection();
+  if (posts.some(post => post.category === params.get("category"))) state.category = params.get("category");
+  if (posts.some(post => post.tags.includes(params.get("theme")))) state.theme = params.get("theme");
+  for (const [key, select] of [["book", bookFilter], ["date", dateFilter], ["sort", sort]]) {
+    if ([...select.options].some(o => o.value === params.get(key))) state[key] = params.get(key);
+  }
+  render();
+}
+
+function focusResults() {
+  resultBar.focus({ preventScroll: true });
+  $(".toolbar").scrollIntoView({ block: "start" });
+}
+
+function explore(key, value) {
+  update({ ...defaults, [key === "month" ? "date" : key]: value });
+  focusResults();
+}
+
+function readSaved() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem("savedPosts") || "[]"));
+  } catch {
+    return new Set();
+  }
+}
+let saved = readSaved();
+let toastTimer;
+function updateCount() {
+  if (controlScope === "saved") controlScope = null;
+  const count = state.posts.filter(post => saved.has(post.url)).length;
+  $("#saved-count").textContent = count;
+  $("#saved-count").hidden = !count;
+}
+
+function toggleSaved(button) {
+  const url = button.dataset.save;
+  const adding = !saved.has(url);
+  if (adding) saved.add(url);
+  else saved.delete(url);
+  let message = adding ? "已加入我的收藏" : "已取消收藏";
+  try {
+    localStorage.setItem("savedPosts", JSON.stringify([...saved]));
+  } catch {
+    message += "（瀏覽器無法儲存，僅本次有效）";
+  }
+  $("#toast").textContent = message;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("#toast").textContent = ""; }, 2200);
+  updateCount();
+  if (state.view === "saved") {
+    const index = [...results.children].indexOf(button.closest("article"));
+    restore();
+    const next = results.children[index] || results.lastElementChild;
+    (next?.querySelector(".bookmark") || empty.querySelector("button")).focus();
+  } else {
+    button.setAttribute("aria-pressed", adding);
+    button.title = adding ? "取消收藏" : "加入收藏";
+  }
+}
+
+function bookCounts(posts = state.posts) {
+  const counts = new Map();
+  for (const post of posts) {
+    for (const book of searchIndex.get(post).books) counts.set(book, (counts.get(book) || 0) + 1);
+  }
+  return counts;
+}
+
+function setLayout(layout) {
+  results.classList.toggle("list", layout === "list");
+  document.querySelectorAll("[data-layout]").forEach(button => {
+    button.setAttribute("aria-pressed", button.dataset.layout === layout);
+  });
+}
+
+// Reuse the same controls in a mobile sheet and the desktop sidebar.
+const compact = matchMedia("(max-width: 820px)");
+function placeFilters() {
+  if (compact.matches) {
+    $("#filter-body").append($("#selects"), $("#topics"));
+  } else {
+    filters.close();
+    $("#rail").append($("#topics"));
+    $(".toolbar").append($("#selects"));
+  }
+}
+placeFilters();
+compact.addEventListener("change", placeFilters);
+$("#open-filters").onclick = () => filters.showModal();
+$("#apply").onclick = () => { filters.close(); focusResults(); };
+$("#reset").onclick = () => update({ ...defaults, view: state.view }, true);
+document.querySelectorAll("[data-about]").forEach(button => {
+  button.onclick = () => $("#about").showModal();
 });
+document.querySelectorAll("dialog").forEach(dialog => {
+  dialog.querySelector(".close").onclick = () => dialog.close();
+  dialog.onclick = event => {
+    if (event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    if (event.clientX < box.left || event.clientX > box.right ||
+        event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+  };
+});
+
+document.querySelectorAll("[data-view]").forEach(link => {
+  link.onclick = event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    update({ ...defaults, view: link.dataset.view });
+    $("#main").focus({ preventScroll: true });
+  };
+});
+
+search.addEventListener("input", event => {
+  if (!event.isComposing) update({ query: search.value }, true);
+});
+search.addEventListener("compositionend", () => update({ query: search.value }, true));
+for (const [key, select] of [["date", dateFilter], ["book", bookFilter], ["sort", sort]]) {
+  select.onchange = () => update({ [key]: select.value }, filters.open);
+}
+
+function filterClick(event) {
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.save) return toggleSaved(button);
+  for (const key of ["category", "theme", "book", "query"]) {
+    const value = button.dataset[key];
+    if (value === undefined) continue;
+    update({ [key]: value === state[key] ? "" : value }, filters.open);
+    if (event.currentTarget === results) focusResults();
+    else if (!filters.open && resultBar.getBoundingClientRect().top < 0) {
+      $(".toolbar").scrollIntoView();
+    }
+    break;
+  }
+}
+$("#topics").onclick = results.onclick = filterClick;
+$("#active-filters").onclick = event => {
+  const key = event.target.closest("button")?.dataset.remove;
+  if (!key) return;
+  update(key === "all" ? { ...defaults, view: state.view } : { [key]: "" });
+  search.focus();
+};
+more.onclick = () => {
+  state.visible += PAGE_SIZE;
+  history.replaceState({ visible: state.visible }, "");
+  renderPosts(true);
+};
+$(".layout").onclick = event => {
+  const layout = event.target.closest("button")?.dataset.layout;
+  if (!layout) return;
+  setLayout(layout);
+  try { localStorage.setItem("layout", layout); } catch { /* Preferences are optional. */ }
+};
+try { if (localStorage.getItem("layout") === "list") setLayout("list"); } catch { /* Storage blocked. */ }
+
+window.addEventListener("popstate", restore);
+window.addEventListener("storage", event => {
+  if (event.key === "savedPosts" || event.key === null) {
+    saved = readSaved();
+    updateCount();
+    if (state.view === "saved") restore();
+    else if (state.view === "index") renderPosts();
+  }
+});
+window.addEventListener("keydown", event => {
+  if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey ||
+      event.target.matches("input, select") || $("dialog[open]") || archive.hidden) return;
+  event.preventDefault();
+  search.focus();
+});
+window.addEventListener("scroll", () => {
+  $("#to-top").hidden = window.scrollY < 600;
+}, { passive: true });
+$("#to-top").onclick = event => {
+  event.preventDefault();
+  $(".brand").focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+};
+$("#retry").onclick = () => location.reload();
 
 async function init() {
-  try {
-    const datasets = await Promise.all(DATA_FILES.map(async (file) => {
-      const response = await fetch(file);
-      if (!response.ok) throw new Error(`${file} HTTP ${response.status}`);
-      const data = await response.json();
-      if (!Array.isArray(data)) throw new Error(`${file} 資料格式不正確`);
-      return data;
-    }));
-    const seen = new Set();
-    state.posts = datasets.flat().filter((post) => {
-      if (!post || !post.url || seen.has(post.url)) return false;
+  const datasets = await Promise.allSettled(DATA_FILES.map(async file => {
+    const response = await fetch(file);
+    if (!response.ok) throw new Error(`${file} HTTP ${response.status}`);
+    const data = await response.json();
+    if (!Array.isArray(data)) throw new Error(`${file} 資料格式不正確`);
+    return data;
+  }));
+
+  const seen = new Set();
+  const failed = [];
+  for (const [index, dataset] of datasets.entries()) {
+    if (dataset.status === "rejected") {
+      failed.push(DATA_FILES[index].match(/\d{4}/)?.[0]);
+      continue;
+    }
+    for (const post of dataset.value) {
+      if (!post || !/^https?:\/\//i.test(post.url) || seen.has(post.url) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(post.date)) continue;
       seen.add(post.url);
-      return true;
-    }).sort((a, b) => a.date.localeCompare(b.date));
-    renderStats();
-    renderInsights();
-    renderControls();
-    renderPosts();
-  } catch (error) {
-    console.error(error);
-    els.resultCount.textContent = "文章資料載入失敗。請透過本機伺服器或 Vercel 預覽，不要直接開啟 index.html 檔案。";
-    els.empty.hidden = false;
-    els.empty.textContent = `目前無法載入 ${DATA_FILES.join("、")}。`;
+      state.posts.push({
+        ...post,
+        title: String(post.title ?? ""),
+        summary_zh: String(post.summary_zh ?? ""),
+        category: String(post.category || "未分類"),
+        tags: Array.isArray(post.tags) ? [...new Set(post.tags.filter(Boolean).map(String))] : [],
+        scripture_refs: Array.isArray(post.scripture_refs) ? post.scripture_refs.filter(Boolean).map(String) : [],
+      });
+    }
   }
+  state.posts.sort((a, b) => a.date.localeCompare(b.date));
+  if (failed.length) {
+    $("#warning span").textContent = `${failed.join("、")} 年的文章資料載入失敗。`;
+    $("#warning").hidden = false;
+  }
+  indexPosts();
+  renderStats();
+  controlScope = null;
+  updateCount();
+  if (state.posts.length) renderInsights();
+  else insights.innerHTML = '<h2 id="insights-title">目前沒有可統計的文章</h2>';
+  restore();
 }
 
 init();

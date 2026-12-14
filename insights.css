@@ -1,0 +1,118 @@
+#insights {
+  --copper: #a05937;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#insights h2, #insights h3, #insights .highlight h4 {
+  font-family: var(--serif);
+  color: var(--green);
+  line-height: 1.45;
+}
+#insights h2 { font-size: 1.7rem; }
+#insights h3 { font-size: 1.25rem; margin-bottom: 16px; }
+#insights .guide, #insights .note { color: var(--muted); line-height: 1.7; }
+#insights .guide { margin: 6px 0 22px; font-size: .95rem; }
+#insights .note { margin-top: 18px; font-size: .875rem; }
+#insights .insight-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+#insights article {
+  container-type: inline-size;
+  padding: clamp(18px, 2.4vw, 32px);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+#insights button {
+  color: var(--ink);
+  border-radius: 6px;
+  font-size: .9375rem;
+  cursor: pointer;
+}
+#insights strong { color: var(--green); font-weight: 600; }
+#insights .category-chart button {
+  display: grid;
+  grid-template-columns: 9.5em 1fr 2.5em;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  text-align: left;
+}
+#insights .category-chart strong { text-align: right; }
+#insights .track, #insights .track span {
+  display: block;
+  height: 9px;
+  border-radius: 5px;
+  background: var(--soft);
+}
+#insights .track span { height: 100%; background: var(--green); }
+#insights .year-chart h4 {
+  margin: 0 0 8px;
+  font-size: .9375rem;
+  color: var(--muted);
+}
+#insights .year-chart + .year-chart { margin-top: 24px; }
+#insights .month-chart {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  row-gap: 16px;
+}
+#insights .month-chart button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  gap: 6px;
+  height: 216px;
+  color: var(--muted);
+  font-size: .8125rem;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+#insights .month-chart button:disabled { cursor: default; }
+#insights .month-chart strong { font-size: .875rem; }
+#insights .column {
+  flex-shrink: 0;
+  height: calc((100% - 3.1rem - 12px) * var(--ratio));
+  background: var(--copper);
+  width: 62%;
+  max-width: 32px;
+  border-radius: 5px 5px 0 0;
+}
+#insights .topics { display: flex; flex-wrap: wrap; gap: 8px; }
+#insights .topics + h3 { margin-top: 24px; }
+#insights .topics button {
+  padding: 7px 12px;
+  background: var(--soft);
+  color: var(--green);
+}
+#insights .topics strong { margin-left: 4px; font-size: .875rem; }
+#insights button:enabled:is(:hover, :focus-visible) { background: var(--soft); color: var(--green); }
+#insights button:is(:hover, :focus-visible) .track span { background: var(--copper); }
+#insights button:is(:hover, :focus-visible) .column,
+#insights .topics button:is(:hover, :focus-visible) { background: var(--green); color: white; }
+#insights .topics button:is(:hover, :focus-visible) strong { color: inherit; }
+#insights .highlight { line-height: 1.85; }
+#insights .highlight h3 { color: var(--copper); font-size: 1rem; }
+#insights .highlight h4 { font-size: 1.55rem; margin: 12px 0; }
+#insights .highlight a {
+  display: inline-block;
+  margin-top: 20px;
+  color: var(--green);
+  font-weight: bold;
+  text-underline-offset: .25em;
+}
+#insights .highlight a:hover { text-decoration: underline; }
+
+@media (max-width: 840px) {
+  #insights .insight-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+@container (max-width: 360px) {
+  #insights .category-chart button { grid-template-columns: 1fr auto; gap: 5px; padding: 6px 0; }
+  #insights .track { grid-column: 1 / -1; order: 3; height: 7px; }
+  #insights .month-chart { grid-template-columns: repeat(6, 1fr); }
+  #insights .month-chart button { height: 140px; }
+}
