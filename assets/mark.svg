@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-446 -446 892 892" fill="none" stroke="currentColor" stroke-width="9">
+  <title>Evangent</title>
+  <style>
+    svg { color: #101010 }
+    @media (prefers-color-scheme: dark) { svg { color: white } }
+    /* Keep the spokes legible at navigation and favicon sizes. */
+    @media (max-width: 64px) { svg { stroke-width: 15 } }
+    @media (max-width: 32px) { svg { stroke-width: 23 } }
+  </style>
+  <defs>
+    <g id="quarter">
+      <path d="M0 -88V-370M62 -62L285 -285M34 -81L92 -222M81 -34L222 -92"/>
+      <circle cy="-398" r="28"/>
+      <circle cx="285" cy="-285" r="31.5" fill="currentColor" stroke="none"/>
+      <circle cx="101.5" cy="-245" r="24.5"/>
+      <circle cx="245" cy="-101.5" r="24.5"/>
+    </g>
+  </defs>
+  <circle r="88"/>
+  <path d="M-54 0H54M0 -54V54"/>
+  <use href="#quarter"/>
+  <use href="#quarter" transform="rotate(90)"/>
+  <use href="#quarter" transform="rotate(180)"/>
+  <use href="#quarter" transform="rotate(270)"/>
+</svg>
